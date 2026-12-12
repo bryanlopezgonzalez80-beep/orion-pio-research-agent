@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 
 import data_store
+from evidence_integrity import design_level
 
 
 TEXT_FIELDS = {
@@ -54,6 +55,7 @@ def _normalize_paper(paper: dict) -> dict:
         except (TypeError, ValueError):
             provenance = {}
     normalized["metadata_provenance"] = provenance if isinstance(provenance, dict) else {}
+    normalized.update(design_level(normalized.get("evidence_type")))
     return normalized
 
 
