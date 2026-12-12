@@ -1,6 +1,9 @@
 name: Orion Daily Radar
 
 on:
+  # 06:00 en Puerto Rico (10:00 UTC). Reactivado solo el radar diario.
+  schedule:
+    - cron: "0 10 * * *"
   workflow_dispatch:
 
 permissions:
