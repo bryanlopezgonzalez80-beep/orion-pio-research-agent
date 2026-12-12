@@ -125,3 +125,30 @@ def test_every_scheduled_workflow_is_declared_or_quality_only():
         if "schedule:" in text and workflow.name not in quality_only:
             assert workflow.name in contract, f"{workflow.name} tiene horario sin declarar"
 
+
+
+def test_ci_tests_the_production_docker_python_version():
+    dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
+    match = re.search(r"^FROM python:(\d+\.\d+)-slim", dockerfile, re.MULTILINE)
+    assert match, "El Dockerfile debe usar una imagen python:X.Y-slim"
+    ci = (WORKFLOW_DIRECTORY / "orion-v3-ci.yml").read_text(encoding="utf-8")
+    assert f'"{match.group(1)}"' in ci, "El CI debe probar la versión de Python de producción"
+    assert '"3.12"' in ci
+
+
+def test_all_database_writers_share_one_concurrency_group():
+    for filename in ("daily-radar.yml", "weekly-radar.yml", "cloud-harvest.yml"):
+        contents = (WORKFLOW_DIRECTORY / filename).read_text(encoding="utf-8")
+        assert "group: orion-harvest-writers" in contents, filename
+        assert "cancel-in-progress: false" in contents, filename
+
+
+def test_workflows_only_receive_secrets_the_code_uses():
+    daily = (WORKFLOW_DIRECTORY / "daily-radar.yml").read_text(encoding="utf-8")
+    assert "COURTLISTENER_API_TOKEN" not in daily
+
+
+def test_local_databases_and_reports_are_never_committed():
+    ignored = Path(".gitignore").read_text(encoding="utf-8").splitlines()
+    for pattern in ("*.db", "*.sqlite", "*.sqlite3", "*.dump", "reports/"):
+        assert pattern in ignored, pattern

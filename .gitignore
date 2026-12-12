@@ -14,7 +14,12 @@ backups/
 .DS_Store
 .streamlit/secrets.toml
 
-# SQLite runtime/private files
+# SQLite runtime/private files: ninguna base de datos local se publica
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+reports/
 *.db-shm
 *.db-wal
 *.db-journal
@@ -23,3 +28,4 @@ pio_private.db
 # Local health-monitor outputs
 /artifacts/
 /orion-health.json
+
