@@ -12,7 +12,7 @@ from database.connection import DatabaseConnectionError
 from .config import APISettings, get_settings, validate_settings
 from .errors import ExternalRateLimit, ExternalSearchError, ExternalSearchTimeout
 from .rate_limit import InMemoryRateLimiter, RateLimitCategory
-from .routes import health, library, papers, radar, search, sources
+from .routes import alerts, health, library, papers, radar, search, sources
 
 
 def create_app(
@@ -107,6 +107,7 @@ def create_app(
     protected.include_router(search.router)
     protected.include_router(sources.router)
     protected.include_router(library.router)
+    protected.include_router(alerts.router)
     versioned.include_router(protected)
     application.include_router(versioned, prefix="/api/v1")
     return application
