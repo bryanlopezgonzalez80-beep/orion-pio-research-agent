@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .papers import PaperResponse
 
@@ -14,6 +14,15 @@ class SearchRequest(BaseModel):
     per_source: int = Field(default=25, ge=1, le=50)
     sources: list[str] | None = None
     include_pr: bool = False
+    from_year: int | None = Field(default=None, ge=1000, le=2200)
+    to_year: int | None = Field(default=None, ge=1000, le=2200)
+    open_access_only: bool = False
+
+    @model_validator(mode="after")
+    def years_in_order(self) -> "SearchRequest":
+        if self.from_year is not None and self.to_year is not None and self.from_year > self.to_year:
+            raise ValueError("from_year must not be after to_year")
+        return self
 
     @field_validator("query")
     @classmethod

@@ -23,6 +23,9 @@ def search(
             per_source=request.per_source,
             sources=request.sources,
             include_pr=request.include_pr,
+            from_year=request.from_year,
+            to_year=request.to_year,
+            open_access_only=request.open_access_only,
         )
     except TypeError as exc:
         if "unexpected keyword argument" not in str(exc):

@@ -73,6 +73,11 @@ def source_rate_policy(source: str) -> dict:
             "minimum_interval_seconds": 3.0,
             "guidance": "Legacy API guidance: no more than one request every 3 seconds and one connection at a time.",
         }
+    if source in {"ERIC", "OpenAIRE Graph"}:
+        return {
+            "minimum_interval_seconds": 1.0,
+            "guidance": "Free public API without a documented numeric quota; Orion paces at one request per second.",
+        }
     if source == "Europe PMC":
         return {
             "minimum_interval_seconds": 0.25,
@@ -1027,6 +1032,88 @@ def search_arxiv(query: str, days: int = 45, per_page: int = 15) -> list[dict]:
     return out
 
 
+def _window(days: int) -> tuple[date, date]:
+    today = date.today()
+    return today - timedelta(days=max(1, int(days))), today
+
+
+def search_eric(query: str, days: int = 45, per_page: int = 15) -> list[dict]:
+    """ERIC (Departamento de Educación de EE. UU.): API pública y gratuita."""
+    start, end = _window(days)
+    params = {
+        "search": query, "format": "json", "rows": min(per_page, 50),
+        "publicationdatestart": start.isoformat(), "publicationdateend": end.isoformat(),
+    }
+    data = _get("https://api.ies.ed.gov/eric/", params=params).json()
+    out = []
+    for it in ((data.get("response") or {}).get("docs") or []):
+        title = clean_text(it.get("title"))
+        native = str(it.get("id") or "").strip()
+        if not title or not native:
+            continue
+        year = int(str(it.get("publicationdateyear") or 0)[:4] or 0)
+        fulltext = it.get("hasfulltext") in ("T", True)
+        url = str(it.get("url") or "") or f"https://eric.ed.gov/?id={native}"
+        authors = it.get("author")
+        work_type = it.get("publicationtype")
+        p = {
+            "id": f"eric:{native.casefold()}", "title": title,
+            "authors": clean_text(", ".join(authors) if isinstance(authors, list) else authors),
+            "year": year, "published_date": f"{year}-01-01" if year else "",
+            "source": "ERIC", "journal": clean_text(it.get("source")),
+            "work_type": clean_text(", ".join(work_type) if isinstance(work_type, list) else work_type),
+            "doi": "", "url": url, "oa_url": url if fulltext else "", "pdf_url": "",
+            "abstract": clean_text(it.get("description")), "topics": clean_text(it.get("subject") or it.get("descriptor")),
+            "discovered_via": "ERIC", "cited_by_count": 0,
+            "peer_review_status": "LIKELY" if it.get("peerreviewed") in ("T", True) else "UNKNOWN",
+        }
+        out.append(score_record(p, query, days))
+    return out
+
+
+def search_openaire(query: str, days: int = 45, per_page: int = 15) -> list[dict]:
+    """OpenAIRE Graph: API pública y gratuita de publicaciones abiertas europeas."""
+    start, end = _window(days)
+    params = {
+        "search": query, "type": "publication", "page": 1, "pageSize": min(per_page, 50),
+        "sortBy": "relevance DESC", "fromPublicationDate": start.isoformat(), "toPublicationDate": end.isoformat(),
+    }
+    data = _get("https://api.openaire.eu/graph/v3/research-products", params=params).json()
+    out = []
+    for it in data.get("results") or []:
+        title = clean_text(it.get("mainTitle"))
+        native = str(it.get("id") or "").strip()
+        if not title or not native:
+            continue
+        instances = it.get("instances") or []
+        open_instances = [i for i in instances if ((i.get("accessRight") or {}).get("label") == "OPEN")]
+        is_open = bool(open_instances) or (it.get("bestAccessRight") or {}).get("label") == "OPEN"
+        links = [u for i in (open_instances or instances) for u in (i.get("urls") or []) if isinstance(u, str)]
+        doi = ""
+        for pid in it.get("pids") or []:
+            if str(pid.get("scheme") or "").casefold() == "doi":
+                doi = normalize_doi(pid.get("value") or "")
+                break
+        if not doi:
+            doi = next((normalize_doi(x) for x in it.get("originalIds") or [] if re.match(r"^10\.\d{4,9}/", str(x))), "")
+        published = parse_date(it.get("publicationDate"))
+        url = links[0] if links else (f"https://doi.org/{doi}" if doi else f"https://explore.openaire.eu/search/publication?pid={native}")
+        p = {
+            "id": f"doi:{doi}" if doi else f"openaire:{native.casefold()}", "title": title,
+            "authors": ", ".join(clean_text(a.get("fullName")) for a in (it.get("authors") or [])[:8] if a.get("fullName")),
+            "year": int((published or "0")[:4] or 0), "published_date": published,
+            "source": "OpenAIRE Graph", "journal": clean_text((it.get("container") or {}).get("name")),
+            "work_type": clean_text(it.get("type")), "doi": doi, "url": url,
+            "oa_url": url if is_open else "", "pdf_url": "",
+            "abstract": clean_text(" ".join(it.get("descriptions") or [])),
+            "topics": ", ".join(clean_text((x.get("subject") or {}).get("value")) for x in (it.get("subjects") or []) if (x.get("subject") or {}).get("value"))[:500],
+            "discovered_via": "OpenAIRE Graph", "cited_by_count": 0,
+            "peer_review_status": "LIKELY" if any(i.get("refereed") == "peerReviewed" for i in instances) else "UNKNOWN",
+        }
+        out.append(score_record(p, query, days))
+    return out
+
+
 SEARCHERS = {
     "OpenAlex": search_openalex,
     "Crossref": search_crossref,
@@ -1034,6 +1121,9 @@ SEARCHERS = {
     "PubMed": search_pubmed,
     "Semantic Scholar": search_semantic_scholar,
     "arXiv": search_arxiv,
+    # Opcionales: solo se usan si se piden; no entran en el radar diario.
+    "ERIC": search_eric,
+    "OpenAIRE Graph": search_openaire,
 }
 
 
