@@ -198,15 +198,10 @@ def test_workflows_use_minimum_permissions_and_nonpersistent_checkout():
         )
         assert "git push" not in contents
 
-    assert 'cron: "0 10 * * *"' in Path(
-        ".github/workflows/daily-radar.yml"
-    ).read_text(encoding="utf-8")
-    assert 'cron: "0 12 * * 5"' in Path(
-        ".github/workflows/weekly-radar.yml"
-    ).read_text(encoding="utf-8")
-    assert 'cron: "17 * * * *"' in Path(
-        ".github/workflows/orion-health-monitor.yml"
-    ).read_text(encoding="utf-8")
+    from tests.schedule_contract import assert_schedule
+
+    for filename in ("daily-radar.yml", "weekly-radar.yml", "orion-health-monitor.yml"):
+        assert_schedule(filename)
 
 
 def test_dependabot_covers_supported_ecosystems_weekly():
@@ -229,3 +224,4 @@ def test_docker_baseline_runs_non_root_and_excludes_sensitive_files():
     for excluded in (".env", ".streamlit/secrets.toml", "*.db", "tests", ".git"):
         assert excluded in dockerignore
     assert "!.env.example" not in dockerignore
+
