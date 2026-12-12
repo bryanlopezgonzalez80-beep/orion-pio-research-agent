@@ -60,6 +60,8 @@ class SourceDefinition:
         value = asdict(self)
         value["source_type"] = [item.value for item in self.source_type]
         value["health_status"] = self.health_status.value
+        value["connection_status"] = connection_status(self)
+        value["connection_label"] = CONNECTION_LABELS[value["connection_status"]]
         return value
 
 
@@ -128,6 +130,28 @@ def source_registry() -> dict[str, SourceDefinition]:
         _premium("proquest", "ProQuest", "PROQUEST"),
     ]
     return {source.source_id: source for source in sources}
+
+
+# Fuentes con API pública para las que Orión todavía no tiene adaptador.
+API_WITHOUT_ADAPTER = frozenset({"core", "datacite", "doaj", "eric"})
+
+CONNECTION_LABELS = {
+    "active": "Activa: Orión la consulta automáticamente",
+    "link_only": "Solo enlace: se abre la búsqueda en su sitio",
+    "license_required": "Requiere licencia: no se consulta",
+    "not_connected": "No conectada: registrada sin código de consulta",
+}
+
+
+def connection_status(definition: "SourceDefinition | None", *, automated: bool = False) -> str:
+    """Estado legible de la conexión real de una fuente, sin suponer acceso."""
+    if definition is not None and definition.license_required:
+        return "license_required"
+    if automated or (definition is not None and definition.active and definition.implemented):
+        return "active"
+    if definition is not None and not definition.implemented and definition.source_id in API_WITHOUT_ADAPTER:
+        return "not_connected"
+    return "link_only"
 
 
 def public_source_registry() -> list[dict]:

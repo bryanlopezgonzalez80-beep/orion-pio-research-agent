@@ -30,3 +30,5 @@ class SourceResponse(BaseModel):
     configured: bool = False
     authorized: bool = False
     active: bool = False
+    connection_status: str = "link_only"
+    connection_label: str = ""
