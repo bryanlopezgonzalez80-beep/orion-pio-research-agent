@@ -139,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Respaldo creado: {result['file']}")
     print(f"Tamaño: {result['bytes']} bytes")
     print(f"SHA-256: {result['sha256']}")
-    print(f"Tablas en el respaldo: {', '.join(result["tables"])}")
+    print(f"Tablas en el respaldo: {', '.join(result['tables'])}")
     return 0
 
 
