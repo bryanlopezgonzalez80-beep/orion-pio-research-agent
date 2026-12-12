@@ -284,6 +284,74 @@ ACCESS_RANK = {
 }
 
 
+_DEDUP_MIN_TITLE_LENGTH = 24
+
+
+def _dedup_title_key(title: object) -> str:
+    """Título normalizado para detectar el mismo estudio sin DOI."""
+    import re
+    import unicodedata
+
+    text = unicodedata.normalize("NFKD", str(title or "")).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9]+", " ", text.casefold()).strip()
+
+
+def _resolve_existing_identity(con, papers: list[dict], payloads: list[dict]) -> int:
+    """Reutiliza el id de un artículo ya guardado cuando llega sin DOI.
+
+    Orden: (1) un identificador externo ya registrado (PMID, PMCID, OpenAlex,
+    Semantic Scholar); (2) el mismo título normalizado y el mismo año. Solo se
+    aplica a registros entrantes sin DOI, así que nunca une dos DOI distintos.
+    Devuelve cuántos registros se reasignaron.
+    """
+    from evidence_pipeline import external_ids
+
+    reassigned = 0
+    batch_titles: dict[tuple[str, int], str] = {}
+    for paper, payload in zip(papers, payloads):
+        current_id = str(payload.get("id") or "")
+        if current_id.startswith("doi:") or payload.get("doi"):
+            key = (_dedup_title_key(payload.get("title")), int(payload.get("year") or 0))
+            batch_titles.setdefault(key, current_id)
+            continue
+        match = None
+        for id_type, value in external_ids(paper).items():
+            if id_type == "doi":
+                continue
+            row = con.execute(
+                "SELECT paper_id FROM paper_external_ids WHERE id_type=? AND external_id=?",
+                (id_type, value),
+            ).fetchone()
+            if row:
+                match = row["paper_id"] if not isinstance(row, tuple) else row[0]
+                break
+        title_key = _dedup_title_key(payload.get("title"))
+        year = int(payload.get("year") or 0)
+        if match is None and year and len(title_key) >= _DEDUP_MIN_TITLE_LENGTH:
+            match = batch_titles.get((title_key, year))
+            if match is None:
+                first_word = title_key.split(" ", 1)[0]
+                rows = con.execute(
+                    "SELECT id, title FROM papers WHERE year=? AND LOWER(title) LIKE ?",
+                    (year, f"%{first_word}%"),
+                ).fetchall()
+                candidates = sorted(
+                    (dict(row)["id"] for row in rows if _dedup_title_key(dict(row)["title"]) == title_key),
+                    key=lambda value: (not str(value).startswith("doi:"), str(value)),
+                )
+                match = candidates[0] if candidates else None
+        if match and match != current_id:
+            payload["id"] = match
+            existing = con.execute("SELECT title FROM papers WHERE id=?", (match,)).fetchone()
+            if existing:
+                # Se conserva el título ya guardado; la variante entrante no lo reemplaza.
+                payload["title"] = dict(existing)["title"]
+            reassigned += 1
+        if year and len(title_key) >= _DEDUP_MIN_TITLE_LENGTH:
+            batch_titles.setdefault((title_key, year), payload["id"])
+    return reassigned
+
+
 def _merge_provenance_payloads(con, payloads: list[dict]) -> None:
     """Union additive provenance in one batched read before portable UPSERT."""
     by_id = {str(payload.get("id") or ""): payload for payload in payloads}
@@ -357,6 +425,7 @@ def upsert_papers(papers: Iterable[dict]):
         return
     payloads = [_paper_payload(p) for p in papers]
     con = connect()
+    _resolve_existing_identity(con, papers, payloads)
     _merge_provenance_payloads(con, payloads)
     greatest = "GREATEST" if con.engine == "postgres" else "MAX"
     current_access_rank = "CASE COALESCE(papers.access_status,'UNKNOWN') WHEN 'OPEN_ACCESS' THEN 5 WHEN 'INSTITUTIONAL_ACCESS' THEN 4 WHEN 'PROVIDER_LOGIN' THEN 4 WHEN 'PUBLISHER_ACCESS' THEN 3 WHEN 'DOI_ONLY' THEN 2 WHEN 'METADATA_ONLY' THEN 1 ELSE 0 END"
