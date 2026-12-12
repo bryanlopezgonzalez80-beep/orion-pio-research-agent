@@ -11,6 +11,7 @@ from harvest_coordinator import heartbeat_harvest
 from orion_platform import execute_academic_search, route_query
 from platform_store import alerts_due, mark_alert_run
 from research_agent import DEFAULT_SOURCES
+from retraction_check import run_retraction_checks
 
 ROOT = Path(__file__).resolve().parent
 REPORTS = ROOT / "reports"
@@ -160,6 +161,14 @@ def main(*, core_only=False, include_backfill=True):
     if alert_results:
         upsert_papers(alert_results)
 
+    # Retractaciones y correcciones (Crossref, gratuito). Un fallo aquí no
+    # detiene el radar: queda registrado como error y se reintenta mañana.
+    try:
+        retractions = run_retraction_checks()
+    except Exception as exc:  # pragma: no cover - defensa adicional
+        retractions = {"checked": 0, "errors": [f"retraction check: {type(exc).__name__}"]}
+    errors.extend(retractions.get("errors") or [])
+
     live = deep.get("live") or {}
     backfill = deep.get("backfill") or {}
     geography = deep.get("geography") or {}
@@ -191,6 +200,7 @@ def main(*, core_only=False, include_backfill=True):
         "results_seen": total_seen,
         "unique_seen": total_unique,
         "errors": errors,
+        "retraction_checks": retractions,
     }
     (REPORTS / f"daily_{date.today().isoformat()}.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -216,6 +226,16 @@ def main(*, core_only=False, include_backfill=True):
             f"{values.get('retries', 0)} reintentos; "
             f"{values.get('rate_limited_queries', 0)} consultas con 429."
         )
+
+    md += [
+        "",
+        "## Retractaciones y correcciones (Crossref)",
+        (
+            "Revisados: {checked}; retractados: {retracted}; "
+            "con expresión de preocupación: {concern}; corregidos: {corrected}."
+        ).format(**{k: retractions.get(k, 0) for k in ("checked", "retracted", "concern", "corrected")}),
+        "Sin aviso en Crossref no significa libre de problemas; solo que no hay aviso registrado.",
+    ]
 
     md += ["", "## Geographic Evidence Intelligence"]
     for label, values in (geography.get("geography_totals") or {}).items():

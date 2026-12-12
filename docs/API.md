@@ -53,6 +53,9 @@ The canonical application routes use `/api/v1`. `/health` is also exposed withou
 | GET | `/api/v1/radar/status` | Deep-harvest coverage, historical cursor, source configuration flags, secondary-source links, and last manual refresh state. |
 | POST | `/api/v1/radar/refresh` | Queue a non-blocking full live PIO taxonomy sweep. Returns `202`; clients poll `/radar/status` for completion. |
 | GET | `/api/v1/sources` | Public source catalog and sanitized known status. |
+| GET | `/api/v1/alerts` | Server alerts processed by the daily radar. |
+| POST | `/api/v1/alerts` | Create an alert (`query`, optional `name`, `domain`, `cadence`). Idempotent per query and domain; re-enables a paused alert. |
+| POST | `/api/v1/alerts/{id}/pause` | Pause an alert without deleting it. |
 | POST | `/api/v1/search` | Search local papers first, then real Orion research when appropriate. Academic queries may be entered in Spanish or English; supported Spanish PIO/RR. HH. concepts are expanded to an English scholarly variant and deduplicated. |
 | GET | `/api/v1/library` | Paged favorite papers. |
 | POST | `/api/v1/library` | Mark or unmark an existing paper as favorite. |
@@ -137,3 +140,17 @@ incidents without renaming existing fields.
 
 The Site may poll this status every 8–10 seconds and stop when
 `manual_refresh.state` becomes `completed` or `failed`.
+
+## Retraction and correction checks
+
+The daily radar checks a rotating batch of papers with DOI against Crossref
+(`/works?filter=updates:{doi}`), which includes Retraction Watch data. A paper is
+marked `RETRACTED`, `EXPRESSION_OF_CONCERN` or `CORRECTED` only when Crossref
+returns a notice pointing to that exact DOI. No notice keeps `UNKNOWN`. The batch
+size is `ORION_RETRACTION_CHECKS_PER_RUN` (default 100, `0` disables, max 1000)
+and the cursor lives in `orion_settings`, so there is no schema change. The API is
+free; set `CROSSREF_EMAIL` to use the polite pool.
+
+Papers now also expose `design_level` (1 to 5), `design_level_label` and
+`design_level_note`. The level reflects study design only, detected from title,
+abstract and work type in English and Spanish. It does not assess risk of bias.
