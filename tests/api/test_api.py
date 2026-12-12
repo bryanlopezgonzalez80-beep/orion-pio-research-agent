@@ -773,3 +773,49 @@ def test_catalog_page_can_skip_corpus_facets(client, monkeypatch):
     assert response.status_code == 200
     assert response.json()["metadata"] == {}
     assert len(response.json()["items"]) <= 24
+
+
+PRODUCTION_KEY = "p" * 40
+
+
+def _production_settings(**overrides):
+    values = dict(
+        allowed_origins=("https://orion.example.test",),
+        api_key=PRODUCTION_KEY,
+        environment="production",
+    )
+    values.update(overrides)
+    return APISettings(**values)
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_production_hides_api_documentation_by_default(path):
+    client = TestClient(create_app(_production_settings()), raise_server_exceptions=False)
+
+    assert client.get(path).status_code == 404
+    assert client.get("/health").status_code in {200, 503}
+
+
+def test_production_documentation_can_be_reopened_explicitly():
+    client = TestClient(
+        create_app(_production_settings(public_docs=True)), raise_server_exceptions=False
+    )
+
+    assert client.get("/docs").status_code == 200
+    assert client.get("/openapi.json").status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("", None), ("true", True), ("FALSE", False), ("1", True), ("off", False)],
+)
+def test_public_docs_flag_parsing(raw, expected):
+    settings = get_settings(environ={"ORION_PUBLIC_DOCS": raw})
+
+    assert settings.public_docs is expected
+    assert settings.docs_enabled is (True if expected is None else expected)
+
+
+def test_public_docs_flag_rejects_ambiguous_values():
+    with pytest.raises(ValueError, match="ORION_PUBLIC_DOCS"):
+        get_settings(environ={"ORION_PUBLIC_DOCS": "quizas"})

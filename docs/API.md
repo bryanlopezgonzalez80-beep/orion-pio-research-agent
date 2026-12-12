@@ -15,7 +15,7 @@ uvicorn orion_api.main:app --host 0.0.0.0 --port 8000
 
 Without `DATABASE_URL`, Orion uses its local SQLite fallback. To avoid modifying the repository database during development, set `PIO_DB_PATH` and `ORION_DB_PATH` to disposable files.
 
-Interactive documentation is available at `/docs`; the OpenAPI document is `/openapi.json`.
+Interactive documentation is available at `/docs`; the OpenAPI document is `/openapi.json`. Both are enabled in development and disabled when `ORION_ENV=production`, unless `ORION_PUBLIC_DOCS=true` is set.
 
 ## Configuration
 
@@ -65,7 +65,7 @@ curl -X POST http://localhost:8000/api/v1/search \
   -d '{"query":"psychological safety", "limit":20}'
 ```
 
-If `ORION_API_KEY` is configured, add `-H 'X-Orion-API-Key: ...'` to data requests. This protects papers, radar, sources, search, and both library operations. `/health`, `/api/v1/health`, `/docs`, and `/openapi.json` remain public. When the variable is absent, the dependency allows local development without a key. No real key belongs in source control, logs, examples, or OpenAPI.
+If `ORION_API_KEY` is configured, add `-H 'X-Orion-API-Key: ...'` to data requests. This protects papers, radar, sources, search, and both library operations. `/health` and `/api/v1/health` remain public; `/docs` and `/openapi.json` are public only outside production or with `ORION_PUBLIC_DOCS=true`. When the variable is absent, the dependency allows local development without a key. No real key belongs in source control, logs, examples, or OpenAPI.
 
 Production fails closed during startup if the API key or explicit CORS origins are missing or unsafe. See `docs/SECURITY.md` before setting `ORION_ENV=production` in Render.
 

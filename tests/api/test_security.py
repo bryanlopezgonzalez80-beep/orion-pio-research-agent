@@ -136,7 +136,8 @@ def test_security_headers_are_present_and_hsts_is_production_only():
     assert production_health.headers["strict-transport-security"] == (
         "max-age=31536000; includeSubDomains"
     )
-    assert production_docs.status_code == 200
+    # En producción la documentación queda cerrada salvo ORION_PUBLIC_DOCS=true.
+    assert production_docs.status_code == 404
 
 
 def test_production_cors_remains_restricted():
