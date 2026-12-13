@@ -25,6 +25,8 @@ from datetime import datetime, timezone
 from typing import Callable, Iterable
 
 CURSOR_KEY = "retraction_check_cursor"
+FAVORITES_CURSOR_KEY = "retraction_check_favorites_cursor"
+FAVORITES_SHARE = 4  # hasta 1/4 del bloque se reserva a la biblioteca (favoritos)
 LAST_RUN_KEY = "retraction_check_last_run"
 DEFAULT_CHECKS_PER_RUN = 100
 CROSSREF_WORKS = "https://api.crossref.org/works"
@@ -103,12 +105,40 @@ def fetch_notices(doi: str, *, get: Callable | None = None) -> list[dict]:
     return list(message.get("items") or [])
 
 
-def _papers_after(con, cursor: str, limit: int) -> list[dict]:
+def _papers_after(con, cursor: str, limit: int, *, favorites: bool = False) -> list[dict]:
+    extra = " AND favorite=1" if favorites else ""
     rows = con.execute(
-        "SELECT id, doi FROM papers WHERE doi IS NOT NULL AND doi<>'' AND id>? ORDER BY id LIMIT ?",
+        f"SELECT id, doi FROM papers WHERE doi IS NOT NULL AND doi<>''{extra} AND id>? ORDER BY id LIMIT ?",
         (cursor, limit),
     ).fetchall()
-    return [{"id": row["id"], "doi": row["doi"]} for row in rows]
+    return [{"id": row["id"], "doi": row["doi"], "favorite": favorites} for row in rows]
+
+
+def _rotating(con, cursor: str, limit: int, *, favorites: bool = False) -> tuple[list[dict], bool]:
+    batch = _papers_after(con, cursor, limit, favorites=favorites)
+    wrapped = False
+    if len(batch) < limit and cursor:
+        wrapped = True
+        seen = {p["id"] for p in batch}
+        batch += [p for p in _papers_after(con, "", limit - len(batch), favorites=favorites) if p["id"] not in seen]
+    return batch, wrapped
+
+
+def flagged_library(*, limit: int = 50) -> list[dict]:
+    """Artículos de la biblioteca (favoritos) con aviso editorial registrado."""
+    from data_store import connect
+
+    con = connect()
+    try:
+        rows = con.execute(
+            "SELECT id, title, doi, retraction_status, correction_status FROM papers WHERE favorite=1 AND "
+            "(retraction_status IN ('RETRACTED','EXPRESSION_OF_CONCERN') OR correction_status='CORRECTED') "
+            "ORDER BY CASE retraction_status WHEN 'RETRACTED' THEN 0 WHEN 'EXPRESSION_OF_CONCERN' THEN 1 ELSE 2 END, id LIMIT ?",
+            (int(limit),),
+        ).fetchall()
+    finally:
+        con.close()
+    return [dict(row) for row in rows]
 
 
 def _apply(con, paper_id: str, result: dict) -> bool:
@@ -152,13 +182,15 @@ def run_retraction_checks(
         pause_seconds = 0.4 if os.getenv("CROSSREF_EMAIL", "").strip() else 1.0
 
     cursor = str(get_setting(CURSOR_KEY, "") or "")
+    fav_cursor = str(get_setting(FAVORITES_CURSOR_KEY, "") or "")
+    summary["favorites_checked"] = 0
     con = connect()
     try:
-        batch = _papers_after(con, cursor, limit)
-        if len(batch) < limit and cursor:
-            summary["wrapped"] = True
-            seen = {p["id"] for p in batch}
-            batch += [p for p in _papers_after(con, "", limit - len(batch)) if p["id"] not in seen]
+        # La biblioteca va primero: los favoritos se revisan con su propio turno.
+        fav_batch, _ = _rotating(con, fav_cursor, max(1, limit // FAVORITES_SHARE), favorites=True)
+        seen = {p["id"] for p in fav_batch}
+        general, summary["wrapped"] = _rotating(con, cursor, limit - len(fav_batch))
+        batch = fav_batch + [p for p in general if p["id"] not in seen]
         for index, paper in enumerate(batch):
             if index:
                 sleep(pause_seconds)
@@ -168,7 +200,11 @@ def run_retraction_checks(
                 summary["errors"].append(f"{paper['doi']}: {type(exc).__name__}")
                 continue
             summary["checked"] += 1
-            cursor = paper["id"]
+            if paper.get("favorite"):
+                summary["favorites_checked"] += 1
+                fav_cursor = paper["id"]
+            else:
+                cursor = paper["id"]
             if _apply(con, paper["id"], result):
                 con.commit()
                 summary["updated"].append({"id": paper["id"], "doi": paper["doi"], **result})
@@ -181,6 +217,7 @@ def run_retraction_checks(
     finally:
         con.close()
     set_setting(CURSOR_KEY, cursor)
+    set_setting(FAVORITES_CURSOR_KEY, fav_cursor)
     set_setting(LAST_RUN_KEY, {
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "checked": summary["checked"], "retracted": summary["retracted"],

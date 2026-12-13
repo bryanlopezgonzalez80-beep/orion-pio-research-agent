@@ -11,7 +11,7 @@ from harvest_coordinator import heartbeat_harvest
 from orion_platform import execute_academic_search, route_query
 from platform_store import alerts_due, mark_alert_run
 from research_agent import DEFAULT_SOURCES
-from retraction_check import run_retraction_checks
+from retraction_check import flagged_library, run_retraction_checks
 
 ROOT = Path(__file__).resolve().parent
 REPORTS = ROOT / "reports"
@@ -236,6 +236,16 @@ def main(*, core_only=False, include_backfill=True):
         ).format(**{k: retractions.get(k, 0) for k in ("checked", "retracted", "concern", "corrected")}),
         "Sin aviso en Crossref no significa libre de problemas; solo que no hay aviso registrado.",
     ]
+    try:
+        flagged = flagged_library()
+    except Exception:  # pragma: no cover - el informe no debe caerse por esto
+        flagged = []
+    labels = {"RETRACTED": "RETRACTADO", "EXPRESSION_OF_CONCERN": "EXPRESIÓN DE PREOCUPACIÓN"}
+    if flagged:
+        md += ["", "### ⚠️ Artículos de tu biblioteca con aviso editorial"]
+        for paper in flagged:
+            status = labels.get(paper.get("retraction_status")) or "CORREGIDO"
+            md.append(f"- **{status}** · {paper.get('title') or paper['id']} · https://doi.org/{paper.get('doi')}")
 
     md += ["", "## Geographic Evidence Intelligence"]
     for label, values in (geography.get("geography_totals") or {}).items():
