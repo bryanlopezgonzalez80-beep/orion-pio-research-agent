@@ -237,3 +237,27 @@ def test_licensed_source_stays_license_required_even_with_key(monkeypatch):
     definition = source_registry()["scopus"]
     assert definition.active is False
     assert connection_status(definition) == "license_required"
+
+
+@pytest.mark.parametrize(("title", "expected"), [
+    ("Metaanálisis del liderazgo transformacional", "META_ANALYSIS"),
+    ("Una revisión sistemática sobre compromiso laboral", "SYSTEMATIC_REVIEW"),
+    ("Ensayo controlado aleatorizado de mindfulness en el trabajo", "RANDOMIZED_TRIAL"),
+    ("Estudio cuasiexperimental de transferencia del entrenamiento", "QUASI_EXPERIMENTAL"),
+    ("Estudio transversal de bienestar en enfermería", "CROSS_SECTIONAL"),
+    ("Análisis cualitativo de la cultura organizacional", "QUALITATIVE"),
+    ("Revisión de alcance sobre teletrabajo", "REVIEW"),
+    ("Tesis doctoral sobre rotación de personal", "THESIS"),
+])
+def test_spanish_design_patterns(title, expected):
+    assert evidence_integrity.classify_evidence_type({"title": title}) == expected
+
+
+def test_design_level_is_transparent_and_honest():
+    top = evidence_integrity.design_level("meta_analysis")
+    assert top["design_level"] == 1 and "metaanálisis" in top["design_level_label"]
+    assert "No evalúa riesgo de sesgo" in top["design_level_note"]
+    unknown = evidence_integrity.design_level(None)
+    assert unknown["design_level"] is None
+    assert unknown["design_level_label"].startswith("Sin clasificar")
+    assert set(evidence_integrity.DESIGN_LEVELS) == evidence_integrity.EVIDENCE_TYPES - {"UNKNOWN"}

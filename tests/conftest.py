@@ -63,6 +63,9 @@ def isolated_environment(tmp_path, monkeypatch):
     ):
         monkeypatch.delenv(name, raising=False)
 
+    # Never call Crossref from the suite; retraction tests inject a fake fetch.
+    monkeypatch.setenv("ORION_RETRACTION_CHECKS_PER_RUN", "0")
+
     import data_store
 
     monkeypatch.setattr(data_store, "DB_PATH", data_path)

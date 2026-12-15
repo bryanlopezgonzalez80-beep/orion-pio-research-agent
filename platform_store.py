@@ -298,6 +298,23 @@ def get_alerts(enabled_only=False, *, path=None):
     with connect(path) as con:
         return [dict(r) for r in con.execute(f"SELECT * FROM orion_alerts {where} ORDER BY id DESC").fetchall()]
 
+def find_alert(query, domain="auto", *, path=None):
+    """Busca una alerta por consulta (sin distinguir mayúsculas) y dominio."""
+    key = " ".join(str(query or "").split()).casefold()
+    for alert in get_alerts(path=path):
+        if " ".join(str(alert.get("query") or "").split()).casefold() == key and alert.get("domain") == domain:
+            return alert
+    return None
+
+
+def set_alert_enabled(alert_id, enabled, *, path=None):
+    """Activa o pausa una alerta sin borrarla (no destructivo)."""
+    with connect(path) as con:
+        con.execute("UPDATE orion_alerts SET enabled=? WHERE id=?", (1 if enabled else 0, int(alert_id)))
+        row = con.execute("SELECT * FROM orion_alerts WHERE id=?", (int(alert_id),)).fetchone()
+    return dict(row) if row else None
+
+
 def alerts_due(*, path=None):
     now=_utcnow(); due=[]
     for a in get_alerts(True,path=path):

@@ -32,6 +32,9 @@ class PaperResponse(BaseModel):
     limitations: str = ""
     evidence_level: str = ""
     evidence_type: str = ""
+    design_level: int | None = None
+    design_level_label: str = ""
+    design_level_note: str = ""
     peer_review_status: str = "UNKNOWN"
     publication_type: str = ""
     retraction_status: str = "UNKNOWN"
