@@ -3,7 +3,7 @@ from __future__ import annotations
 from orion_platform import source_configuration
 from platform_store import get_source_health
 from research_agent import source_rate_policy
-from source_registry import source_registry
+from source_registry import CONNECTION_LABELS, connection_status, source_registry
 
 
 def list_public_sources() -> list[dict]:
@@ -44,6 +44,8 @@ def list_public_sources() -> list[dict]:
                 "configured": bool(definition and definition.configured),
                 "authorized": bool(definition and definition.authorized),
                 "active": bool(definition and definition.active),
+                "connection_status": (status := connection_status(definition, automated=source["automated"])),
+                "connection_label": CONNECTION_LABELS[status],
             }
         )
     known_names = {item["name"] for item in public}

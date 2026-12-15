@@ -1,0 +1,42 @@
+# Blueprint de Render para Orión PIO API.
+#
+# Documenta la configuración del servicio para poder recrearlo desde cero.
+# Render NO aplica este archivo a un servicio existente: solo se usa si creas
+# un Blueprint nuevo (Render → New → Blueprint) apuntando a este repositorio.
+# Revisa "plan" y "region" contra tu servicio actual antes de usarlo.
+services:
+  - type: web
+    name: orion-pio-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: oregon
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /health
+    envVars:
+      - key: ORION_ENV
+        value: production
+      - key: PORT
+        value: "8000"
+      - key: ORION_AUTO_CREATE_SCHEMA
+        value: "false"
+      - key: ORION_ALLOWED_ORIGINS
+        value: https://orion-pio-hub.bryan09lg.chatgpt.site
+      # Secretos: Render los pide al crear el Blueprint; nunca se guardan aquí.
+      - key: DATABASE_URL
+        sync: false
+      - key: ORION_API_KEY
+        sync: false
+      - key: ORION_API_KEY_SECONDARY
+        sync: false
+      - key: CROSSREF_EMAIL
+        sync: false
+      - key: NCBI_EMAIL
+        sync: false
+      - key: NCBI_API_KEY
+        sync: false
+      - key: OPENALEX_API_KEY
+        sync: false
+      - key: SEMANTIC_SCHOLAR_API_KEY
+        sync: false

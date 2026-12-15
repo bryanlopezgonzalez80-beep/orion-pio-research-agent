@@ -211,3 +211,29 @@ def test_source_metrics_accumulate_without_overwriting_history():
     assert metric["records_received"] == 5
     assert metric["last_success"] and metric["last_failure"]
     assert metric["health_status"] == "RATE_LIMITED"
+
+
+def test_source_connection_status_never_overstates_access():
+    from source_registry import connection_status, public_source_registry, source_registry
+
+    registry = source_registry()
+    assert connection_status(registry["openalex"]) == "active"
+    assert connection_status(registry["crossref"]) == "active"
+    assert connection_status(registry["core"]) == "not_connected"
+    for licensed in ("psycinfo", "scopus", "web_of_science", "proquest"):
+        assert connection_status(registry[licensed]) == "license_required"
+    assert connection_status(registry["reps_pr"]) == "link_only"
+    labels = {item["source_id"]: item["connection_label"] for item in public_source_registry()}
+    assert labels["core"].startswith("No conectada")
+    assert labels["scopus"].startswith("Requiere licencia")
+
+
+def test_licensed_source_stays_license_required_even_with_key(monkeypatch):
+    from source_registry import connection_status, source_registry
+
+    monkeypatch.setenv("SCOPUS_API_ENABLED", "true")
+    monkeypatch.setenv("SCOPUS_API_AUTHORIZED", "true")
+    monkeypatch.setenv("SCOPUS_API_KEY", "x" * 40)
+    definition = source_registry()["scopus"]
+    assert definition.active is False
+    assert connection_status(definition) == "license_required"

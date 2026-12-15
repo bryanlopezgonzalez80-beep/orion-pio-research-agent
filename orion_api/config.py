@@ -30,6 +30,14 @@ class APISettings:
     rate_limit_search_per_minute: int = DEFAULT_RATE_LIMIT_SEARCH_PER_MINUTE
     rate_limit_write_per_minute: int = DEFAULT_RATE_LIMIT_WRITE_PER_MINUTE
     rate_limit_read_per_minute: int = DEFAULT_RATE_LIMIT_READ_PER_MINUTE
+    public_docs: bool | None = None
+
+    @property
+    def docs_enabled(self) -> bool:
+        """/docs y /openapi.json: abiertos en desarrollo, cerrados en producción salvo ORION_PUBLIC_DOCS=true."""
+        if self.public_docs is not None:
+            return self.public_docs
+        return self.environment != "production"
 
 
 def _parse_rate_limit(env: dict[str, str], name: str, default: int) -> int:
@@ -122,6 +130,17 @@ def validate_settings(settings: APISettings) -> APISettings:
     return settings
 
 
+def _parse_optional_bool(env: dict[str, str], name: str) -> bool | None:
+    raw_value = (env.get(name) or "").strip().casefold()
+    if not raw_value:
+        return None
+    if raw_value in {"1", "true", "yes", "on"}:
+        return True
+    if raw_value in {"0", "false", "no", "off"}:
+        return False
+    raise APIConfigurationError(f"{name} must be true or false")
+
+
 def get_settings(environ: dict[str, str] | None = None) -> APISettings:
     env = os.environ if environ is None else environ
     environment = (env.get("ORION_ENV") or "development").strip().casefold()
@@ -171,5 +190,6 @@ def get_settings(environ: dict[str, str] | None = None) -> APISettings:
                 "ORION_RATE_LIMIT_READ_PER_MINUTE",
                 DEFAULT_RATE_LIMIT_READ_PER_MINUTE,
             ),
+            public_docs=_parse_optional_bool(env, "ORION_PUBLIC_DOCS"),
         )
     )

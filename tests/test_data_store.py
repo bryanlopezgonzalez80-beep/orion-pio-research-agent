@@ -271,3 +271,64 @@ def test_geography_relation_filters_and_facets():
     assert facets["puerto_rico_study"] == 1
     assert facets["puerto_rico_affiliation_or_mention"] == 1
     assert facets["unidentified"] >= 1
+
+
+TITLE = "Psychological safety and team learning in hospital nursing units"
+
+
+def _count(title_fragment="Psychological safety"):
+    con = data_store.connect()
+    try:
+        return con.execute(
+            "SELECT COUNT(*) AS n FROM papers WHERE title LIKE ?", (f"%{title_fragment}%",)
+        ).fetchone()[0]
+    finally:
+        con.close()
+
+
+def test_same_study_without_doi_from_two_sources_is_stored_once():
+    data_store.upsert_papers([{"id": "openalex:W1", "title": TITLE, "year": 2024, "source": "OpenAlex"}])
+    data_store.upsert_papers([{"id": "pubmed:99", "title": TITLE.upper() + ".", "year": 2024, "source": "PubMed"}])
+
+    assert _count() == 1
+
+
+def test_non_doi_record_joins_existing_doi_record_with_same_title_and_year():
+    data_store.upsert_papers([{"id": "doi:10.1/x", "doi": "10.1/x", "title": TITLE, "year": 2024}])
+    data_store.upsert_papers([{"id": "arxiv:2401.1", "title": TITLE, "year": 2024, "source": "arXiv"}])
+
+    con = data_store.connect()
+    try:
+        ids = [dict(r)["id"] for r in con.execute("SELECT id FROM papers WHERE title LIKE ?", ("%Psychological safety%",)).fetchall()]
+    finally:
+        con.close()
+    assert ids == ["doi:10.1/x"]
+
+
+def test_external_id_already_known_reuses_the_stored_paper():
+    data_store.upsert_papers([{"id": "doi:10.1/y", "doi": "10.1/y", "title": TITLE, "year": 2024, "pmid": "123"}])
+    data_store.upsert_papers([{"id": "pubmed:123", "title": "Different wording of the title", "year": 2023, "pmid": "123"}])
+
+    assert _count("Different wording") == 0
+    assert _count() == 1
+
+
+def test_different_years_or_short_titles_are_not_merged():
+    data_store.upsert_papers([
+        {"id": "openalex:A", "title": TITLE, "year": 2023},
+        {"id": "openalex:B", "title": TITLE, "year": 2024},
+        {"id": "openalex:C", "title": "Editorial", "year": 2024},
+        {"id": "openalex:D", "title": "Editorial", "year": 2024},
+    ])
+
+    assert _count() == 2
+    assert _count("Editorial") == 2
+
+
+def test_two_different_dois_are_never_merged_even_with_equal_titles():
+    data_store.upsert_papers([
+        {"id": "doi:10.1/a", "doi": "10.1/a", "title": TITLE, "year": 2024},
+        {"id": "doi:10.1/b", "doi": "10.1/b", "title": TITLE, "year": 2024},
+    ])
+
+    assert _count() == 2

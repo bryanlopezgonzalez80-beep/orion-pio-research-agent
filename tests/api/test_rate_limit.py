@@ -223,7 +223,7 @@ def test_primary_and_secondary_have_independent_quotas():
 
 def test_public_health_and_docs_are_not_limited():
     client = TestClient(
-        create_app(_settings(rate_limit_read_per_minute=1)),
+        create_app(_settings(rate_limit_read_per_minute=1, public_docs=True)),
         raise_server_exceptions=False,
     )
 

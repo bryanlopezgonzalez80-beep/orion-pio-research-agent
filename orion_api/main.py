@@ -25,8 +25,9 @@ def create_app(
         title="Orion PIO Intelligence API",
         version="v1",
         description="Secure API over Orion's research and persistence services.",
-        docs_url="/docs",
-        openapi_url="/openapi.json",
+        docs_url="/docs" if settings.docs_enabled else None,
+        redoc_url="/redoc" if settings.docs_enabled else None,
+        openapi_url="/openapi.json" if settings.docs_enabled else None,
     )
     application.state.settings = settings
     rate_limits = {

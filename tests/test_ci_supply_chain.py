@@ -152,3 +152,19 @@ def test_local_databases_and_reports_are_never_committed():
     ignored = Path(".gitignore").read_text(encoding="utf-8").splitlines()
     for pattern in ("*.db", "*.sqlite", "*.sqlite3", "*.dump", "reports/"):
         assert pattern in ignored, pattern
+
+
+def test_postgres_backup_is_encrypted_read_only_and_never_uploads_plain_dumps():
+    contents = (WORKFLOW_DIRECTORY / "postgres-backup.yml").read_text(encoding="utf-8")
+
+    assert_schedule("postgres-backup.yml")
+    assert "contents: read" in contents
+    assert "BACKUP_PASSPHRASE" in contents
+    assert "--symmetric --cipher-algo AES256" in contents
+    assert "--passphrase-fd 3" in contents
+    assert "rm -f backup-out/*.dump" in contents
+    assert "path: backup-encrypted/" in contents
+    assert "backup-out/" not in contents.split("Upload encrypted backup", 1)[1]
+    assert "git push" not in contents
+    require = contents.index("Require encryption passphrase")
+    assert require < contents.index("scripts/backup_postgres.py")

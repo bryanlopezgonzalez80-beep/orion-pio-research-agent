@@ -34,8 +34,7 @@ Public endpoints:
 
 - `GET /health`
 - `GET /api/v1/health`
-- `GET /docs`
-- `GET /openapi.json`
+- `GET /docs` and `GET /openapi.json`: only outside production, or with `ORION_PUBLIC_DOCS=true`
 
 Protected endpoints:
 
