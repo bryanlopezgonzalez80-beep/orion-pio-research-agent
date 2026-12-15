@@ -483,7 +483,9 @@ def test_monitor_workflow_is_hourly_read_only_and_archives_json():
         encoding="utf-8"
     )
 
-    assert 'cron: "17 * * * *"' in workflow
+    from tests.schedule_contract import assert_schedule
+
+    assert_schedule("orion-health-monitor.yml")
     assert "workflow_dispatch:" in workflow
     assert "contents: read" in workflow
     assert "DATABASE_URL: ${{ secrets.DATABASE_URL }}" in workflow
@@ -514,3 +516,4 @@ def test_monitor_script_imports_from_repository_root_with_pythonpath():
     assert result.returncode == 0
     assert "--output" in result.stdout
     assert "ModuleNotFoundError" not in result.stderr
+

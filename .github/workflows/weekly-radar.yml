@@ -8,7 +8,7 @@ permissions:
 
 # Avoid overlapping refreshes while allowing an active run to finish safely.
 concurrency:
-  group: orion-weekly-radar
+  group: orion-harvest-writers
   cancel-in-progress: false
 
 jobs:
@@ -50,3 +50,4 @@ jobs:
           path: reports/weekly_*.md
           if-no-files-found: error
           retention-days: 30
+

@@ -14,11 +14,14 @@ USE_PATTERN = re.compile(
     re.MULTILINE,
 )
 FULL_SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
-EXPECTED_SCHEDULES = {
-    "daily-radar.yml": 'cron: "0 10 * * *"',
-    "weekly-radar.yml": 'cron: "0 12 * * 5"',
-    "orion-health-monitor.yml": 'cron: "17 * * * *"',
-}
+from tests.schedule_contract import assert_schedule, load_contract
+
+OPERATIONAL_WORKFLOWS = (
+    "daily-radar.yml",
+    "weekly-radar.yml",
+    "orion-health-monitor.yml",
+    "cloud-harvest.yml",
+)
 
 
 def _workflows() -> list[Path]:
@@ -104,6 +107,48 @@ def test_dependency_audit_is_secret_free_read_only_and_unsuppressed():
 
 
 def test_operational_schedules_remain_unchanged():
-    for filename, expected_schedule in EXPECTED_SCHEDULES.items():
+    contract = load_contract()
+    assert set(OPERATIONAL_WORKFLOWS) <= set(contract)
+    assert contract["daily-radar.yml"]["cron"] == ["0 10 * * *"]
+    assert contract["weekly-radar.yml"]["cron"] == ["0 12 * * 5"]
+    assert contract["orion-health-monitor.yml"]["cron"] == ["17 * * * *"]
+    assert contract["cloud-harvest.yml"]["cron"] == ["0 11 * * *", "23 2,8,14,20 * * *"]
+    for filename in OPERATIONAL_WORKFLOWS:
+        assert_schedule(filename)
+
+
+def test_every_scheduled_workflow_is_declared_or_quality_only():
+    contract = load_contract()
+    quality_only = {"codeql.yml", "dependency-audit.yml"}
+    for workflow in _workflows():
+        text = workflow.read_text(encoding="utf-8")
+        if "schedule:" in text and workflow.name not in quality_only:
+            assert workflow.name in contract, f"{workflow.name} tiene horario sin declarar"
+
+
+
+def test_ci_tests_the_production_docker_python_version():
+    dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
+    match = re.search(r"^FROM python:(\d+\.\d+)-slim", dockerfile, re.MULTILINE)
+    assert match, "El Dockerfile debe usar una imagen python:X.Y-slim"
+    ci = (WORKFLOW_DIRECTORY / "orion-v3-ci.yml").read_text(encoding="utf-8")
+    assert f'"{match.group(1)}"' in ci, "El CI debe probar la versión de Python de producción"
+    assert '"3.12"' in ci
+
+
+def test_all_database_writers_share_one_concurrency_group():
+    for filename in ("daily-radar.yml", "weekly-radar.yml", "cloud-harvest.yml"):
         contents = (WORKFLOW_DIRECTORY / filename).read_text(encoding="utf-8")
-        assert expected_schedule in contents
+        assert "group: orion-harvest-writers" in contents, filename
+        assert "cancel-in-progress: false" in contents, filename
+
+
+def test_workflows_only_receive_secrets_the_code_uses():
+    daily = (WORKFLOW_DIRECTORY / "daily-radar.yml").read_text(encoding="utf-8")
+    assert "COURTLISTENER_API_TOKEN" not in daily
+
+
+def test_local_databases_and_reports_are_never_committed():
+    ignored = Path(".gitignore").read_text(encoding="utf-8").splitlines()
+    for pattern in ("*.db", "*.sqlite", "*.sqlite3", "*.dump", "reports/"):
+        assert pattern in ignored, pattern
