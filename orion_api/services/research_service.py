@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from typing import Any
 
 import data_store
@@ -69,6 +70,36 @@ def _merge_outcomes(outcomes: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _paper_year(paper: dict) -> int | None:
+    for value in (paper.get("year"), str(paper.get("published_date") or "")[:4]):
+        try:
+            year = int(value)
+        except (TypeError, ValueError):
+            continue
+        if year > 0:
+            return year
+    return None
+
+
+def _is_open_access(paper: dict) -> bool:
+    status = str(paper.get("access_status") or "").casefold()
+    return bool(paper.get("oa_url") or paper.get("pdf_url") or paper.get("is_open_access") is True or status in {"open", "open_access", "gold", "green", "hybrid", "bronze"})
+
+
+def apply_filters(papers: list[dict], *, from_year: int | None = None, to_year: int | None = None, open_access_only: bool = False) -> list[dict]:
+    """Filtros del Site aplicados sobre metadatos reales; sin año conocido no pasa un filtro de años."""
+    out = []
+    for paper in papers:
+        if from_year is not None or to_year is not None:
+            year = _paper_year(paper)
+            if year is None or (from_year is not None and year < from_year) or (to_year is not None and year > to_year):
+                continue
+        if open_access_only and not _is_open_access(paper):
+            continue
+        out.append(paper)
+    return out
+
+
 def search(
     query: str,
     limit: int,
@@ -77,7 +108,14 @@ def search(
     per_source: int = 25,
     sources: list[str] | None = None,
     include_pr: bool = False,
+    from_year: int | None = None,
+    to_year: int | None = None,
+    open_access_only: bool = False,
 ) -> dict[str, Any]:
+    filtered = from_year is not None or to_year is not None or open_access_only
+    if from_year is not None:
+        # Ventana suficiente para llegar al 1 de enero del año inicial.
+        days = max(int(days), min(46_000, (date.today() - date(from_year, 1, 1)).days + 1))
     # The UI's page-size value must not silently collapse a broad search to six
     # records. Keep an intentionally wide result window while retaining a hard cap.
     effective_limit = min(max(int(limit), RESULT_FLOOR), RESULT_CAP)
@@ -120,7 +158,7 @@ def search(
 
     # Preserve the lightweight library behavior for legacy callers that did not
     # request broad search controls; API requests use the explicit 20-year default.
-    if existing and days == DEFAULT_DAYS and per_source == 25 and sources is None and not include_pr:
+    if existing and days == DEFAULT_DAYS and per_source == 25 and sources is None and not include_pr and not filtered:
         return {
             "query": query,
             "origin": "library",
@@ -165,10 +203,11 @@ def search(
         outcome = _merge_outcomes(historical)
         external_results = outcome["results"]
 
-    results = deduplicate([*existing, *external_results])[:effective_limit]
+    filter_args = {"from_year": from_year, "to_year": to_year, "open_access_only": open_access_only}
+    results = apply_filters(deduplicate([*existing, *external_results]), **filter_args)[:effective_limit]
     fallback = []
     if not results:
-        fallback = paper_service.list_papers(limit=effective_limit, offset=0)
+        fallback = apply_filters(paper_service.list_papers(limit=effective_limit, offset=0), **filter_args)
         results = fallback[:effective_limit]
     if results:
         data_store.upsert_papers(results)
@@ -196,6 +235,7 @@ def search(
         "per_source": per_source,
         "fallback_used": bool(fallback),
         "fallback_reason": "no_direct_results" if fallback else None,
+        "filters": {k: v for k, v in filter_args.items() if v not in (None, False)},
     }
     return {
         "query": query,

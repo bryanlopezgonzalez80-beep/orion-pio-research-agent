@@ -102,7 +102,7 @@ def source_registry() -> dict[str, SourceDefinition]:
         SourceDefinition("core", "CORE", (SourceType.ENRICHMENT, SourceType.FULLTEXT), authentication_required=True, api_configured=core_configured, access_mode="open-access-repository", health_status=SourceHealth.INACTIVE, configured=core_configured),
         SourceDefinition("doaj", "DOAJ", (SourceType.VALIDATION, SourceType.FULLTEXT), access_mode="open-access", peer_review_information_available=True),
         SourceDefinition("datacite", "DataCite", (SourceType.DISCOVERY, SourceType.ENRICHMENT, SourceType.DATA_SOURCE)),
-        SourceDefinition("eric", "ERIC", (SourceType.DISCOVERY, SourceType.ENRICHMENT), geographic_strength="education-and-training"),
+        SourceDefinition("eric", "ERIC", (SourceType.DISCOVERY, SourceType.ENRICHMENT), True, True, api_configured=True, geographic_strength="education-and-training", implemented=True, configured=True, active=True),
         SourceDefinition("arxiv", "arXiv", (SourceType.DISCOVERY, SourceType.FULLTEXT), True, fulltext_enabled=True, access_mode="preprint-open-access", api_configured=True, peer_review_information_available=False, implemented=True, configured=True, active=True),
         SourceDefinition("scielo", "SciELO", (SourceType.DISCOVERY, SourceType.REGIONAL, SourceType.FULLTEXT), access_mode="directed-open-access", geographic_strength="latam-caribbean"),
         SourceDefinition("redalyc", "Redalyc", (SourceType.REGIONAL, SourceType.ACCESS_PROVIDER), access_mode="authorized-manual", geographic_strength="latam-caribbean"),
@@ -133,7 +133,7 @@ def source_registry() -> dict[str, SourceDefinition]:
 
 
 # Fuentes con API pública para las que Orión todavía no tiene adaptador.
-API_WITHOUT_ADAPTER = frozenset({"core", "datacite", "doaj", "eric"})
+API_WITHOUT_ADAPTER = frozenset({"core", "datacite", "doaj"})
 
 CONNECTION_LABELS = {
     "active": "Activa: Orión la consulta automáticamente",

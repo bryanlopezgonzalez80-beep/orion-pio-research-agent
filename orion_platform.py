@@ -75,6 +75,8 @@ SOURCE_SPECS = (
     SourceSpec("Europe PMC","academic","Biomedical literature index",True,True,official_url="https://europepmc.org/"),
     SourceSpec("PubMed","academic","U.S. National Library of Medicine literature index",True,True,"NCBI_API_KEY","https://pubmed.ncbi.nlm.nih.gov/","https://www.ncbi.nlm.nih.gov/account/",notes="NCBI E-utilities; an API key is optional and only raises supported request rate."),
     SourceSpec("arXiv","academic","Preprint repository",True,True,official_url="https://arxiv.org/",notes="Preprints are not equivalent to peer-reviewed evidence."),
+    SourceSpec("ERIC","academic","Education research index (U.S. Department of Education)",True,True,official_url="https://eric.ed.gov/",notes="Free public API; strong for training and learning research. Opt-in, not part of the daily radar."),
+    SourceSpec("OpenAIRE Graph","academic","European open-science graph",True,True,official_url="https://explore.openaire.eu/",notes="Free public API; open-access publications. Opt-in, not part of the daily radar."),
     SourceSpec("Google Scholar","academic","Discovery service",False,True,official_url="https://scholar.google.com/"),
     SourceSpec("APA PsycNet","academic","APA literature platform",False,False,official_url="https://psycnet.apa.org/",login_url="https://my.apa.org/"),
     SourceSpec("SSRN","academic","Working-paper repository",False,True,official_url="https://www.ssrn.com/",login_url="https://hq.ssrn.com/login/pubsigninjoin.cfm"),

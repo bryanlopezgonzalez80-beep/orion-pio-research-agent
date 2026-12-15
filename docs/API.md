@@ -154,3 +154,11 @@ free; set `CROSSREF_EMAIL` to use the polite pool.
 Papers now also expose `design_level` (1 to 5), `design_level_label` and
 `design_level_note`. The level reflects study design only, detected from title,
 abstract and work type in English and Spanish. It does not assess risk of bias.
+
+## Unified search parameters
+
+`POST /api/v1/search` also accepts `from_year`, `to_year` (1000 to 2200, in order) and
+`open_access_only`. Filters use real metadata: a paper without a known year never
+passes a year filter. When `from_year` is set, the search window widens to reach
+January 1 of that year. `ERIC` and `OpenAIRE Graph` are free, opt-in sources: they
+run only when requested in `sources` and are not part of the daily radar.
