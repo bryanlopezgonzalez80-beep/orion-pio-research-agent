@@ -7,6 +7,7 @@ from ..schemas import LibraryUpdate, PaperListResponse, PaperResponse
 from ..services import paper_service
 from ..library_cursor import decode_cursor, encode_cursor
 import data_store
+from retraction_check import flagged_library
 
 router = APIRouter(prefix="/library", tags=["library"])
 
@@ -34,6 +35,13 @@ def library(
         })
     items = paper_service.list_papers(limit=limit, offset=offset)
     return PaperListResponse(items=items, limit=limit, offset=offset, count=len(items))
+
+
+@router.get("/flagged", dependencies=[Depends(require_read_quota)])
+def flagged() -> dict:
+    """Favoritos con retractación, expresión de preocupación o corrección registrada en Crossref."""
+    items = flagged_library()
+    return {"items": items, "count": len(items)}
 
 
 @router.post(

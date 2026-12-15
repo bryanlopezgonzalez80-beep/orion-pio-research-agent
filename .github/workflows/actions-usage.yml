@@ -1,0 +1,31 @@
+name: Orion Actions Usage
+
+# Aviso semanal de minutos de GitHub Actions (estimación de este repositorio).
+# Si el uso pasa el 80 % del límite gratuito, el workflow falla y GitHub
+# envía el correo de aviso al propietario. No usa secretos.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 12 * * 1"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  usage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: "3.12"
+      - name: Estimate minutes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python -m pip install --quiet "requests>=2.34.2"
+          python scripts/actions_usage.py

@@ -1,0 +1,94 @@
+name: Orion Restore Drill
+
+# Simulacro mensual de recuperación. Descarga el último respaldo cifrado,
+# lo descifra, verifica su SHA-256 y lo restaura en una base PostgreSQL
+# temporal que desaparece al terminar el job. Nunca se conecta a producción.
+# Si algo falla, GitHub avisa al propietario por correo (workflow fallido).
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 13 2 * *"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: orion-restore-drill
+  cancel-in-progress: false
+
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: drill
+          POSTGRES_PASSWORD: drill-only-ephemeral
+          POSTGRES_DB: orion_drill
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U drill -d orion_drill"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DRILL_URL: postgresql://drill:drill-only-ephemeral@localhost:5432/orion_drill
+    steps:
+      - name: Require decryption passphrase
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Falta el secreto BACKUP_PASSPHRASE; no se puede descifrar el respaldo."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL 17 client and psycopg
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -q postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+          python -m pip install --quiet "psycopg[binary]>=3.3.6"
+      - name: Download latest encrypted backup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run_id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/postgres-backup.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          if [ -z "$run_id" ]; then
+            echo "::error::No hay ningún respaldo exitoso todavía. Ejecuta primero Orion PostgreSQL Backup."
+            exit 1
+          fi
+          gh run download "$run_id" -R "$GITHUB_REPOSITORY" -D drill
+          find drill -type f | sort
+      - name: Decrypt backup
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          encrypted=$(find drill -name '*.dump.gpg' | sort | tail -n 1)
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 \
+            --output "${encrypted%.gpg}" --decrypt "$encrypted" 3<<<"$BACKUP_PASSPHRASE"
+      - name: Restore into temporary database
+        run: |
+          set -euo pipefail
+          dump=$(find drill -name '*.dump' | sort | tail -n 1)
+          pg_restore --no-owner --no-privileges --exit-on-error --dbname "$DRILL_URL" "$dump"
+      - name: Verify restored data
+        run: |
+          set -euo pipefail
+          dump=$(find drill -name '*.dump' | sort | tail -n 1)
+          python scripts/restore_drill.py --dump "$dump" --checksum "$dump.sha256" --database-url "$DRILL_URL"
+      - name: Remove decrypted files
+        if: always()
+        run: rm -rf drill

@@ -58,3 +58,17 @@ gpg --decrypt orion_pio_AAAAMMDDTHHMMSSZ.dump.gpg > orion.dump
 2. `render.yaml` documenta el servicio de Render; sirve para crear un Blueprint nuevo.
 3. Restaura PostgreSQL con `pg_restore` en el proveedor nuevo y cambia `DATABASE_URL`.
 4. Actualiza la URL de la API en el sitio (`API_ORIGIN` en `lib/orion-api.server.ts`).
+
+## Simulacro automático mensual
+
+El workflow **Orion Restore Drill** corre el día 2 de cada mes (9:00 AM en Puerto Rico) y también se puede lanzar a mano. Descarga el último respaldo exitoso, lo descifra con `BACKUP_PASSPHRASE`, verifica su SHA-256, lo restaura en una base PostgreSQL temporal que desaparece al terminar, y comprueba que `papers` tiene datos y que el respaldo tiene como mucho 8 días. Si algo falla, GitHub te avisa por correo. Nunca se conecta a producción.
+
+Probado aquí de punta a punta con PostgreSQL local: respaldo, cifrado, descifrado, restauración y verificación (27 artículos de prueba, 20 tablas).
+
+## Verificación en vivo
+
+**Orion Live Verification** (solo manual) prueba Crossref, ERIC, OpenAIRE y `/health` en producción, y deja una tabla en el resumen del workflow. No escribe nada.
+
+## Minutos de GitHub Actions
+
+**Orion Actions Usage** corre cada lunes y estima los minutos usados este mes en este repositorio. Si pasan el 80 % de 2,000, falla y te llega el correo. Ajustable con las variables `ORION_ACTIONS_MINUTES_LIMIT` y `ORION_ACTIONS_WARN_RATIO`. La cifra oficial está en Settings › Billing.

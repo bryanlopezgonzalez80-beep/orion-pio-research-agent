@@ -96,3 +96,41 @@ def test_absence_of_notice_keeps_unknown():
     retraction_check.run_retraction_checks(limit=5, fetch=lambda doi: [], sleep=lambda s: None)
     paper = data_store.get_paper("doi:10.1/p0")
     assert paper["retraction_status"] == "UNKNOWN"
+
+
+def test_favorites_are_checked_first_and_reported(tmp_path, monkeypatch):
+    _seed(6)
+    data_store.set_favorite("doi:10.1/p5", True)
+    fetched = []
+
+    def fake_fetch(doi):
+        fetched.append(doi)
+        return [_notice(doi, "retraction")] if doi == "10.1/p5" else []
+
+    summary = retraction_check.run_retraction_checks(limit=4, fetch=fake_fetch, sleep=lambda s: None)
+    assert fetched[0] == "10.1/p5" and len(fetched) == 4
+    assert summary["favorites_checked"] == 1 and summary["retracted"] == 1
+    flagged = retraction_check.flagged_library()
+    assert [(p["id"], p["retraction_status"]) for p in flagged] == [("doi:10.1/p5", "RETRACTED")]
+
+    from fastapi.testclient import TestClient
+    from orion_api.main import create_app
+
+    client = TestClient(create_app())
+    body = client.get("/api/v1/library/flagged", headers={"X-Orion-API-Key": "test-orion-key"}).json()
+    assert body["count"] == 1 and body["items"][0]["doi"] == "10.1/p5"
+
+
+def test_daily_report_lists_flagged_library(tmp_path, monkeypatch):
+    import daily_agent
+
+    monkeypatch.setattr(daily_agent, "REPORTS", tmp_path)
+    monkeypatch.setattr(daily_agent, "verify_database_backend", lambda: "sqlite")
+    monkeypatch.setattr(daily_agent, "core_daily_sweep", lambda: {"live": {}, "backfill": {}, "geography": {}})
+    monkeypatch.setattr(daily_agent, "alerts_due", lambda: [])
+    monkeypatch.setattr(daily_agent, "flagged_library", lambda: [
+        {"id": "doi:10.1/x", "title": "Retracted study", "doi": "10.1/x", "retraction_status": "RETRACTED", "correction_status": "UNKNOWN"}])
+    daily_agent.main(core_only=True)
+    report = next(tmp_path.glob("daily_*.md")).read_text(encoding="utf-8")
+    assert "Artículos de tu biblioteca con aviso editorial" in report
+    assert "**RETRACTADO** · Retracted study · https://doi.org/10.1/x" in report

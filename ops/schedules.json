@@ -30,5 +30,17 @@
     "cron": [
       "30 9 * * 0"
     ]
+  },
+  "restore-drill.yml": {
+    "state": "active",
+    "cron": [
+      "0 13 2 * *"
+    ]
+  },
+  "actions-usage.yml": {
+    "state": "active",
+    "cron": [
+      "0 12 * * 1"
+    ]
   }
 }
