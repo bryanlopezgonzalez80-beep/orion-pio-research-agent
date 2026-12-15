@@ -1,7 +1,7 @@
 {
   "_descripcion": "Estado declarado de los horarios de GitHub Actions. 'paused' = el workflow solo se lanza a mano (sin 'schedule:'). 'active' = debe tener exactamente estos cron. Para reactivar una tarea: cambia 'state' a 'active' y añade los mismos cron al workflow en el mismo commit.",
   "daily-radar.yml": {
-    "state": "paused",
+    "state": "active",
     "cron": [
       "0 10 * * *"
     ]
